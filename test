@@ -1,0 +1,131 @@
+-- AR2 Script - Otimizado para Madium
+loadstring(game:HttpGet("https://sirius.menu/rayfield"))()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local Config = {
+    ESP = {Enabled = true, Box = true, Health = true, Skeleton = true, Distance = true},
+    SilentAim = {Enabled = false, FOV = 150},
+    InstantLoot = {Enabled = false}
+}
+
+-- Load/Save (Madium geralmente suporta)
+pcall(function()
+    if isfile("AR2_Config.json") then
+        Config = game:GetService("HttpService"):JSONDecode(readfile("AR2_Config.json"))
+    end
+end)
+
+local function SaveConfig()
+    pcall(function()
+        writefile("AR2_Config.json", game:GetService("HttpService"):JSONEncode(Config))
+    end)
+end
+
+-- ESP (Drawing)
+local ESP = {}
+local function CreateESP(plr)
+    if plr == LocalPlayer then return end
+    local box = Drawing.new("Square")
+    box.Thickness = 2; box.Filled = false; box.Color = Color3.fromRGB(255, 50, 50); box.Transparency = 1
+    
+    local health = Drawing.new("Square")
+    health.Filled = true; health.Color = Color3.fromRGB(0, 255, 0)
+    
+    local dist = Drawing.new("Text")
+    dist.Size = 14; dist.Color = Color3.fromRGB(255,255,255); dist.Outline = true; dist.Center = true
+    
+    ESP[plr] = {Box=box, Health=health, Dist=dist}
+end
+
+for _, p in pairs(Players:GetPlayers()) do CreateESP(p) end
+Players.PlayerAdded:Connect(CreateESP)
+
+RunService.RenderStepped:Connect(function()
+    for plr, drawings in pairs(ESP) do
+        local char = plr.Character
+        if not char or not char:FindFirstChild("HumanoidRootPart") then
+            pcall(function() 
+                drawings.Box.Visible = false
+                drawings.Health.Visible = false
+                drawings.Dist.Visible = false
+            end)
+            continue
+        end
+        
+        local root = char.HumanoidRootPart
+        local hum = char:FindFirstChild("Humanoid")
+        local head = char:FindFirstChild("Head")
+        
+        local pos, onScreen = Camera:WorldToViewportPoint(root.Position)
+        if not onScreen or not Config.ESP.Enabled then
+            pcall(function() 
+                drawings.Box.Visible = false
+                drawings.Health.Visible = false
+                drawings.Dist.Visible = false
+            end)
+            continue
+        end
+        
+        local distance = (LocalPlayer.Character and (LocalPlayer.Character.HumanoidRootPart.Position - root.Position).Magnitude) or 0
+        
+        -- Box
+        if Config.ESP.Box then
+            local top = Camera:WorldToViewportPoint(head.Position + Vector3.new(0,2,0))
+            local bottom = Camera:WorldToViewportPoint(root.Position - Vector3.new(0,3,0))
+            local h = bottom.Y - top.Y
+            local w = h * 0.6
+            
+            drawings.Box.Size = Vector2.new(w, h)
+            drawings.Box.Position = Vector2.new(pos.X - w/2, top.Y)
+            drawings.Box.Visible = true
+        end
+        
+        -- Health
+        if Config.ESP.Health and hum then
+            local hp = hum.Health / hum.MaxHealth
+            local top = Camera:WorldToViewportPoint(head.Position + Vector3.new(0,2,0))
+            local bottom = Camera:WorldToViewportPoint(root.Position - Vector3.new(0,3,0))
+            local h = bottom.Y - top.Y
+            
+            drawings.Health.Size = Vector2.new(4, h * hp)
+            drawings.Health.Position = Vector2.new(drawings.Box.Position.X - 8, top.Y + h - drawings.Health.Size.Y)
+            drawings.Health.Visible = true
+        end
+        
+        -- Distance
+        if Config.ESP.Distance then
+            drawings.Dist.Text = string.format("%.0f studs", distance)
+            drawings.Dist.Position = Vector2.new(pos.X, pos.Y + 25)
+            drawings.Dist.Visible = true
+        end
+    end
+end)
+
+-- Rayfield UI
+local Window = Rayfield:CreateWindow({
+    Name = "AR2 Hub • Madium Edition",
+    LoadingTitle = "AR2 Script",
+    LoadingSubtitle = "by Grok",
+    ConfigurationSaving = {Enabled = true, FolderName = "AR2Hub", FileName = "Settings"}
+})
+
+local Tab = Window:CreateTab("ESP", 4483362458)
+Tab:CreateToggle({Name = "ESP Ligado", CurrentValue = Config.ESP.Enabled, Callback = function(v) Config.ESP.Enabled = v; SaveConfig() end})
+Tab:CreateToggle({Name = "Box", CurrentValue = Config.ESP.Box, Callback = function(v) Config.ESP.Box = v; SaveConfig() end})
+Tab:CreateToggle({Name = "Health Bar", CurrentValue = Config.ESP.Health, Callback = function(v) Config.ESP.Health = v; SaveConfig() end})
+Tab:CreateToggle({Name = "Distance", CurrentValue = Config.ESP.Distance, Callback = function(v) Config.ESP.Distance = v; SaveConfig() end})
+
+local Combat = Window:CreateTab("Combat", 4483362458)
+Combat:CreateToggle({Name = "Silent Aim", CurrentValue = Config.SilentAim.Enabled, Callback = function(v) Config.SilentAim.Enabled = v end})
+Combat:CreateSlider({Name = "FOV", Range = {40, 400}, Increment = 10, CurrentValue = Config.SilentAim.FOV, Callback = function(v) Config.SilentAim.FOV = v end})
+
+local Misc = Window:CreateTab("Misc", 4483362458)
+Misc:CreateToggle({Name = "Instant Loot", CurrentValue = Config.InstantLoot.Enabled, Callback = function(v) Config.InstantLoot.Enabled = v end})
+
+Rayfield:Notify({Title = "✅ Carregado com sucesso!", Content = "Script otimizado para Madium", Duration = 6})
